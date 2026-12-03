@@ -1,7 +1,6 @@
-/* ===== Set these to the store listing URLs once they are published. =====
-   Until then the buttons open a store search for GG. */
-const CHROME_STORE_URL = '';
-const FIREFOX_STORE_URL = '';
+/* ===== Store listing URLs (also written into the buttons' href in index.html). ===== */
+const CHROME_STORE_URL = 'https://chromewebstore.google.com/detail/ckgbaeennepkeeincfffjcncjplefdbf';
+const FIREFOX_STORE_URL = 'https://addons.mozilla.org/firefox/addon/gg-for-gmail/';
 
 (() => {
   if (CHROME_STORE_URL) document.querySelectorAll('.js-store').forEach((a) => { a.href = CHROME_STORE_URL; });
