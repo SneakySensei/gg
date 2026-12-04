@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-05
+
 ### Fixed
 - GG now works in every Gmail display language, not just English: the one-time
   shortcut setup, hover hints, Move to Inbox, Unsubscribe, Attach, Schedule send,
@@ -37,6 +39,7 @@ First public release, on the Chrome Web Store and Firefox Add-ons.
 - One-time setup that turns on Gmail's own keyboard shortcuts for each account.
 - Welcome splash on first install.
 
-[Unreleased]: https://github.com/SneakySensei/gg/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/SneakySensei/gg/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/SneakySensei/gg/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/SneakySensei/gg/releases/tag/v1.0.1
 [1.0.0]: https://github.com/SneakySensei/gg/commits/3305cf6
