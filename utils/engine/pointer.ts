@@ -3,7 +3,7 @@
  * Moving through the list with the keyboard (j / k / arrows) hands control back
  * to Gmail's own cursor until the mouse actually moves again.
  */
-import { isEditable } from './page';
+import { isEditable, isEmailRow, ROW_SELECTOR } from './page';
 
 const HOVER_CLASS = 'gg-hover-row';
 
@@ -22,7 +22,8 @@ function setRow(next: HTMLTableRowElement | null) {
 function onPointerOver(e: PointerEvent) {
   if (!enabled || keyboardMode) return;
   const el = e.target instanceof Element ? e.target : null;
-  setRow(el?.closest<HTMLTableRowElement>('[role="main"] tr.zA') ?? null);
+  const hit = el?.closest<HTMLTableRowElement>(ROW_SELECTOR);
+  setRow(hit && isEmailRow(hit) && hit.closest('[role="main"]') ? hit : null);
 }
 
 function onPointerMove(e: PointerEvent) {

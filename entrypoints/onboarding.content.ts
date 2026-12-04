@@ -52,7 +52,7 @@ export default defineContentScript({
     }
     const save = await waitFor(findSaveButton, 5_000);
     if (!save) {
-      note.done('Turned on keyboard shortcuts. Click “Save Changes” at the bottom to finish.', true);
+      note.done('Turned on keyboard shortcuts. Save the settings page to finish.', true);
       return;
     }
     note.done('Gmail’s keyboard shortcuts are on. GG is ready.');
@@ -60,40 +60,24 @@ export default defineContentScript({
   },
 });
 
-/** The visible text that labels a radio button. */
-function labelOf(input: HTMLInputElement): string {
-  const own = input.labels?.[0]?.textContent;
-  if (own) return own.trim();
-  // Gmail sometimes puts the text in a sibling rather than a <label for>.
-  const next = input.nextElementSibling?.textContent ?? input.parentElement?.textContent ?? '';
-  return next.trim();
-}
-
 /**
  * The "Keyboard shortcuts on" radio in Settings → General.
  *
- * Chosen only by its visible label, never by Gmail's hidden form values
- * (which aren't documented): an earlier version trusted value="0" as "on" and
- * could switch shortcuts off. To act, both options must be found, one labelled
- * "…on" and the other "…off", in the same radio group; otherwise GG does nothing.
+ * Found by markup, so it works in every Gmail language: the radio group named
+ * `bx_hs`, where value "1" is on and "0" is off (verified against Gmail's own
+ * labels). To act, the group must hold exactly those two options; otherwise GG
+ * does nothing rather than risk switching shortcuts off.
  */
 function findShortcutsOnRadio(): HTMLInputElement | null {
-  const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
-  const on = radios.find((r) => /^keyboard shortcuts on$/i.test(labelOf(r)));
-  if (!on || !on.name) return null;
-  const group = radios.filter((r) => r.name === on.name);
-  const hasOff = group.some((r) => r !== on && /^keyboard shortcuts off$/i.test(labelOf(r)));
-  return group.length === 2 && hasOff ? on : null;
+  const group = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="radio"][name="bx_hs"]'));
+  const values = group.map((r) => r.value).sort().join(',');
+  if (values !== '0,1') return null;
+  return group.find((r) => r.value === '1') ?? null;
 }
 
 function findSaveButton(): HTMLElement | null {
-  const candidates = document.querySelectorAll<HTMLElement>('button, [role="button"]');
-  for (const el of candidates) {
-    if (/^\s*save changes\s*$/i.test(el.textContent ?? '') && !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true') {
-      return el;
-    }
-  }
-  return null;
+  const save = document.querySelector<HTMLButtonElement>('button[guidedhelpid="save_changes_button"]');
+  return save && !save.disabled && save.getAttribute('aria-disabled') !== 'true' ? save : null;
 }
 
 /** A small branded notice at the bottom of Gmail while setup runs. */

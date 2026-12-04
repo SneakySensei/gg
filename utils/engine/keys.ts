@@ -75,20 +75,30 @@ interface KeySpec {
   keyCode: number;
   char: string;
   shift: boolean;
+  mod: boolean;
 }
 
 const SHIFTED_SYMBOLS: Record<string, number> = { '#': 51, '!': 49, '*': 56 };
 
 function specFor(name: string): KeySpec {
-  if (name in SHIFTED_SYMBOLS) return { keyCode: SHIFTED_SYMBOLS[name]!, char: name, shift: true };
-  const shift = name.startsWith('shift+');
-  const key = shift ? name.slice('shift+'.length) : name;
-  if (key === 'enter') return { keyCode: 13, char: '\r', shift };
-  return { keyCode: key.toUpperCase().charCodeAt(0), char: shift ? key.toUpperCase() : key, shift };
+  if (name in SHIFTED_SYMBOLS) return { keyCode: SHIFTED_SYMBOLS[name]!, char: name, shift: true, mod: false };
+  const mod = name.startsWith('mod+');
+  const rest = mod ? name.slice('mod+'.length) : name;
+  const shift = rest.startsWith('shift+');
+  const key = shift ? rest.slice('shift+'.length) : rest;
+  if (key === 'enter') return { keyCode: 13, char: '\r', shift, mod };
+  return { keyCode: key.toUpperCase().charCodeAt(0), char: shift ? key.toUpperCase() : key, shift, mod };
 }
 
 function keyEvent(type: string, s: KeySpec): KeyboardEvent {
-  const ev = new KeyboardEvent(type, { key: s.char, shiftKey: s.shift, bubbles: true, cancelable: true });
+  const ev = new KeyboardEvent(type, {
+    key: s.char,
+    shiftKey: s.shift,
+    ctrlKey: s.mod && !IS_MAC,
+    metaKey: s.mod && IS_MAC,
+    bubbles: true,
+    cancelable: true,
+  });
   // Legacy fields Gmail reads; the constructor can't set them in every browser.
   const legacy = type === 'keypress' ? s.char.charCodeAt(0) : s.keyCode;
   Object.defineProperty(ev, 'keyCode', { get: () => legacy });
@@ -103,12 +113,16 @@ function isEditable(el: Element | null): boolean {
   return !!t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
 }
 
-/** Send one Gmail shortcut key, e.g. press('e'), press('#'), press('shift+i'). */
-export function press(name: string): void {
+/**
+ * Send one Gmail shortcut key, e.g. press('e'), press('#'), press('shift+i').
+ * `into` sends it to a specific element (e.g. a compose body for 'mod+shift+b').
+ */
+export function press(name: string, into?: Element): void {
   const s = specFor(name);
   const active = document.activeElement;
-  const target = active && !isEditable(active) ? active : document.body;
-  for (const type of ['keydown', 'keypress', 'keyup']) target.dispatchEvent(keyEvent(type, s));
+  const target = into ?? (active && !isEditable(active) ? active : document.body);
+  const types = s.mod ? ['keydown', 'keyup'] : ['keydown', 'keypress', 'keyup'];
+  for (const type of types) target.dispatchEvent(keyEvent(type, s));
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 30));

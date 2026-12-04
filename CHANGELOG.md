@@ -6,6 +6,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- GG now works in every Gmail display language, not just English: the one-time
+  shortcut setup, hover hints, Move to Inbox, Unsubscribe, Attach, Schedule send,
+  Edit subject, Reply to intro, RSVP, closing notifications and the Appearance
+  options no longer depend on English text.
+- Fewer breakages when Gmail updates its page: GG no longer relies on Gmail's
+  internal style names.
+
+### Changed
+- Hover hints now show on Gmail's toolbar, compose and navigation controls, in
+  your Gmail language. Hints on the buttons that appear inside an email row were
+  removed.
+
 ## [1.0.1] - 2026-12-05
 
 ### Changed

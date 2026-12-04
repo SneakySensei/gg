@@ -128,7 +128,7 @@ DATA
 data_collection_permissions is "none": nothing is collected or transmitted. Features that read email text (copy an email, quote a selection) put it on the user's clipboard or in their reply, only when the user presses that shortcut.
 
 TESTING
-Any Gmail account works; the English Gmail interface is assumed. Open Gmail, then:
+Any Gmail account works, in any Gmail display language. Open Gmail, then:
 1. Hover a toolbar button (Archive, Delete): a hint shows its name and key.
 2. Open an email and press E to archive it, or hover an email in the list and press E.
 3. Press Esc to go back to the inbox.

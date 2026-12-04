@@ -81,12 +81,12 @@ export const BINDINGS: Binding[] = [
         void F.archiveMarkingRead(c.hover);
         return true;
       }
-      return c.hover ? F.rowAction(c.hover, 'Archive', 'e') : false;
+      return c.hover ? F.rowAction(c.hover, 'e') : false;
     },
   },
-  { id: 'DELETE_HASH', keys: ['shift+3'], when: (c) => !!c.hover, run: (c) => F.rowAction(c.hover!, 'Delete', '#') },
-  { id: 'DELETE_KEY', keys: ['del'], run: (c) => (c.hover ? F.rowAction(c.hover, 'Delete', '#') : press('#')) },
-  { id: 'DELETE_BACKSPACE', keys: ['backspace'], run: (c) => (c.hover ? F.rowAction(c.hover, 'Delete', '#') : press('#')) },
+  { id: 'DELETE_HASH', keys: ['shift+3'], when: (c) => !!c.hover, run: (c) => F.rowAction(c.hover!, '#') },
+  { id: 'DELETE_KEY', keys: ['del'], run: (c) => (c.hover ? F.rowAction(c.hover, '#') : press('#')) },
+  { id: 'DELETE_BACKSPACE', keys: ['backspace'], run: (c) => (c.hover ? F.rowAction(c.hover, '#') : press('#')) },
   {
     id: 'TOGGLE_UNREAD',
     keys: ['u'],
@@ -96,7 +96,7 @@ export const BINDINGS: Binding[] = [
       return F.toggleReadSelection();
     },
   },
-  { id: 'MARK_READ', keys: ['shift+i'], when: (c) => !!c.hover, run: (c) => F.rowAction(c.hover!, 'Mark as read', 'shift+i') },
+  { id: 'MARK_READ', keys: ['shift+i'], when: (c) => !!c.hover, run: (c) => F.rowAction(c.hover!, 'shift+i') },
   { id: 'STAR', keys: ['s'], when: (c) => !!c.hover, run: (c) => F.rowStarToggle(c.hover!) },
   {
     id: 'STAR_AND_ARCHIVE',
@@ -105,15 +105,15 @@ export const BINDINGS: Binding[] = [
       if (c.hover) {
         F.rowStarToggle(c.hover);
         await new Promise((r) => setTimeout(r, 120));
-        if (c.hover.isConnected) F.rowAction(c.hover, 'Archive', 'e');
+        if (c.hover.isConnected) F.rowAction(c.hover, 'e');
         return true;
       }
       await pressAll('s', 'e');
       return true;
     },
   },
-  { id: 'SNOOZE_B', keys: ['b'], when: (c) => !!c.hover, run: (c) => F.rowAction(c.hover!, 'Snooze', 'b') },
-  { id: 'SNOOZE_H', keys: ['h'], run: (c) => (c.hover ? F.rowAction(c.hover, 'Snooze', 'b') : press('b')) },
+  { id: 'SNOOZE_B', keys: ['b'], when: (c) => !!c.hover, run: (c) => F.rowAction(c.hover!, 'b') },
+  { id: 'SNOOZE_H', keys: ['h'], run: (c) => (c.hover ? F.rowAction(c.hover, 'b') : press('b')) },
   { id: 'REPLY', keys: ['r'], when: (c) => !!c.hover, run: (c) => F.rowOpenThen(c.hover!, 'r') },
   { id: 'REPLY_ALL', keys: ['a'], when: (c) => !!c.hover, run: (c) => F.rowOpenThen(c.hover!, 'a') },
   { id: 'FORWARD', keys: ['f'], when: (c) => !!c.hover, run: (c) => F.rowOpenThen(c.hover!, 'f') },

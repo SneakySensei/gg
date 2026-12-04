@@ -10,17 +10,18 @@ import {
   clickLikeUser,
   composeBody,
   cursorRow,
-  findControl,
   hasThread,
   isChecked,
+  isShown,
   isUnread,
   main,
+  openMenu,
   openMessages,
-  rowButton,
   rows,
-  rowStar,
   selectedRows,
   sleep,
+  toolbarButton,
+  visible,
   waitFor,
 } from './page';
 import { copyRich, escapeHtml, toast } from './ui';
@@ -36,25 +37,19 @@ function selectOnly(row: HTMLTableRowElement): boolean {
   return true;
 }
 
-/** Click one of the row's hover buttons, or fall back to tick + Gmail key. */
-export function rowAction(row: HTMLTableRowElement, label: string, fallbackKey: string): boolean {
-  const button = rowButton(row, label);
-  if (button) return clickLikeUser(button);
+/** Tick the row, then send Gmail's own key for the action (works in every language). */
+export function rowAction(row: HTMLTableRowElement, key: string): boolean {
   if (!selectOnly(row)) return false;
-  press(fallbackKey);
+  press(key);
   return true;
 }
 
 export function rowToggleRead(row: HTMLTableRowElement): boolean {
-  return isUnread(row) ? rowAction(row, 'Mark as read', 'shift+i') : rowAction(row, 'Mark as unread', 'shift+u');
+  return rowAction(row, isUnread(row) ? 'shift+i' : 'shift+u');
 }
 
 export function rowStarToggle(row: HTMLTableRowElement): boolean {
-  const star = rowStar(row);
-  if (star) return clickLikeUser(star);
-  if (!selectOnly(row)) return false;
-  press('s');
-  return true;
+  return rowAction(row, 's');
 }
 
 /** Tick the row, then send a Gmail key that needs a selection (label, spam, move). */
@@ -75,9 +70,9 @@ export async function rowOpenThen(row: HTMLTableRowElement, key: 'r' | 'a' | 'f'
 
 export async function archiveMarkingRead(row: HTMLTableRowElement | null): Promise<void> {
   if (row) {
-    if (isUnread(row)) rowAction(row, 'Mark as read', 'shift+i');
+    if (isUnread(row)) rowAction(row, 'shift+i');
     await sleep(120);
-    if (row.isConnected) rowAction(row, 'Archive', 'e');
+    if (row.isConnected) rowAction(row, 'e');
     return;
   }
   // Selection, cursor row or open conversation: mark read, then archive.
@@ -121,10 +116,13 @@ export function switchAccount(n: number): void {
 // ---------------------------------------------------------------------------
 // Smart Escape
 
+/** The close (×) of Gmail's notification: its icon-only button, which has no text. */
 function visibleToastClose(): HTMLElement | null {
   for (const region of Array.from(document.querySelectorAll('[role="alert"]'))) {
-    const close = findControl(['Close', 'Dismiss'], region);
-    if (close) return close;
+    const buttons = Array.from(region.querySelectorAll<HTMLElement>('[role="button"], button')).filter(
+      (b) => isShown(b) && !(b.textContent ?? '').trim(),
+    );
+    if (buttons.length) return buttons[buttons.length - 1]!;
   }
   return null;
 }
@@ -161,10 +159,10 @@ export async function smartEscape(e: KeyboardEvent, closeToasts: boolean): Promi
 }
 
 // ---------------------------------------------------------------------------
-// Toolbar and message actions found by their labels
+// Toolbar and message actions
 
 export function moveToInbox(): boolean {
-  const button = findControl(['Move to Inbox']);
+  const button = toolbarButton(8);
   if (!button) {
     toast('Move to Inbox isn’t available here');
     return false;
@@ -173,38 +171,64 @@ export function moveToInbox(): boolean {
 }
 
 export async function unsubscribe(): Promise<void> {
-  const link = findControl(['Unsubscribe'], main() ?? document);
+  // Gmail's own Unsubscribe link in the message header carries an `idlink` attribute.
+  const link = visible('[idlink]', main() ?? document);
   if (!link) {
     toast('No unsubscribe option for this email');
     return;
   }
   clickLikeUser(link);
   // Gmail asks to confirm in a dialog; press its Unsubscribe button.
-  const confirm = await waitFor(() => {
-    const dialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).pop();
-    return dialog ? findControl(['Unsubscribe'], dialog) : null;
-  }, 2500);
+  const confirm = await waitFor(() => visible('[role="alertdialog"] button[data-mdc-dialog-action="ok"]'), 2500);
   if (confirm) clickLikeUser(confirm);
 }
 
 export type RsvpAnswer = 'yes' | 'maybe' | 'no';
 
+/**
+ * RSVP to the calendar invite in the open email.
+ *
+ * Gmail shows the invite as a card with a Calendar link and one menu button
+ * (showing the current answer). Its menu always lists Yes, No, Maybe in that
+ * order; the items have no language-independent names, so they are picked by
+ * position, and only when the menu has exactly those three items.
+ */
+const RSVP_ORDER: Record<RsvpAnswer, number> = { yes: 0, no: 1, maybe: 2 };
+
+function rsvpButton(): HTMLElement | null {
+  const scope = main() ?? document;
+  const buttons = Array.from(scope.querySelectorAll<HTMLElement>('[data-is-menu-dynamic] button[aria-haspopup="menu"]')).filter(isShown);
+  return (
+    buttons.find((b) => {
+      for (let el = b.parentElement; el && el !== scope; el = el.parentElement) {
+        if (el.querySelector('a[href*="calendar.google.com/calendar"]')) return true;
+        if (el.matches('[data-message-id]')) return false;
+      }
+      return false;
+    }) ?? null
+  );
+}
+
 export async function rsvp(answer: RsvpAnswer, archiveAfter: boolean): Promise<void> {
-  const words: Record<RsvpAnswer, string[]> = {
-    yes: ['Yes', 'Going', 'Accept'],
-    maybe: ['Maybe', 'Tentative'],
-    no: ['No', 'Not going', 'Decline'],
-  };
-  const button = findControl(words[answer], main() ?? document);
+  const button = rsvpButton();
   if (!button) {
     toast('No calendar invite in this email');
     return;
   }
   clickLikeUser(button);
+  const items = await waitFor(() => {
+    const list = Array.from(openMenu()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    return list.length === 3 ? list : null;
+  }, 1500);
+  if (!items) {
+    toast('Couldn’t find the RSVP options', 'error');
+    return;
+  }
+  clickLikeUser(items[RSVP_ORDER[answer]]);
   if (archiveAfter) {
     await sleep(500);
     press('e');
-    toast(`Replied ${words[answer][0]} and archived`, 'success');
+    toast('Replied and archived', 'success');
   }
 }
 
@@ -213,15 +237,18 @@ export async function rsvp(answer: RsvpAnswer, archiveAfter: boolean): Promise<v
 
 export function attachFile(from: Element | null): boolean {
   const scope = activeCompose(from) ?? document;
-  return clickLikeUser(findControl(['Attach files'], scope));
+  return clickLikeUser(visible('[command="Files"]', scope));
 }
+
+/** Send button and its "more send options" arrow: the two tooltip-delayed buttons. */
+const SEND_OPTIONS = '[role="button"][data-tooltip-delay][aria-haspopup="true"]';
 
 export async function scheduleSend(from: Element | null): Promise<boolean> {
   const scope = activeCompose(from) ?? document;
-  const more = findControl(['More send options'], scope);
+  const more = visible(SEND_OPTIONS, scope);
   if (!more) return false;
   clickLikeUser(more);
-  const item = await waitFor(() => findControl(['Schedule send']), 1500);
+  const item = await waitFor(() => visible('[role="menuitem"][selector="scheduledSend"]'), 1500);
   return clickLikeUser(item);
 }
 
@@ -230,11 +257,18 @@ export async function editSubject(from: Element | null): Promise<boolean> {
   const field = () => Array.from(scope.querySelectorAll<HTMLInputElement>('input[name="subjectbox"]')).find((i) => i.offsetParent);
   let input = field();
   if (!input) {
-    // Replies hide the subject behind the "Type of response" menu.
-    const menu = findControl(['Type of response'], scope);
+    // Replies hide the subject behind the "Type of response" menu: the reply's
+    // only menu button that isn't a formatting command or the send arrow. Its
+    // text items are Reply, Forward, Edit subject, Pop out reply, in that order.
+    const menu = visible('[role="button"][aria-haspopup="true"]:not([command]):not([data-tooltip-delay])', scope);
     if (!menu) return false;
     clickLikeUser(menu);
-    clickLikeUser(await waitFor(() => findControl(['Edit subject']), 1500));
+    const items = await waitFor(() => {
+      const list = Array.from(openMenu()?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([alt])') ?? []);
+      return list.length === 4 ? list : null;
+    }, 1500);
+    if (!items) return false;
+    clickLikeUser(items[2]);
     input = (await waitFor(field, 1500)) ?? undefined;
   }
   if (!input) return false;
@@ -288,17 +322,16 @@ export async function replyToIntro(): Promise<void> {
   const chip = Array.from(compose.querySelectorAll<HTMLElement>('[data-hovercard-id]')).find(
     (c) => c.getAttribute('data-hovercard-id') === introducer,
   );
-  const remove = chip?.querySelector<HTMLElement>('[aria-label^="Remove"], [role="button"]');
+  const remove = chip?.querySelector<HTMLElement>('[role="button"]');
   if (remove) clickLikeUser(remove);
-  clickLikeUser(findControl(['Add Bcc recipients', 'Bcc'], compose));
-  const bcc = await waitFor(
-    () => compose.querySelector<HTMLInputElement>('input[aria-label*="Bcc" i], [aria-label*="Bcc" i] input'),
-    1500,
-  );
-  if (bcc) {
-    bcc.focus();
-    document.execCommand('insertText', false, `${introducer}, `);
-  }
+  // Gmail's own Ctrl/⌘ + Shift + B opens the Bcc field and focuses it.
+  body.focus();
+  press('mod+shift+b', body);
+  const bcc = await waitFor(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLInputElement && compose.contains(el) && el.getAttribute('role') === 'combobox' ? el : null;
+  }, 1500);
+  if (bcc) document.execCommand('insertText', false, `${introducer}, `);
   body.focus();
   const name = chip?.textContent?.trim().split(/\s+/)[0];
   document.execCommand('insertText', false, `Thanks${name ? ` ${name}` : ''} (moved to Bcc).\n\n`);

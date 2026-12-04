@@ -1,4 +1,4 @@
 /* Subtle highlight for the email row that hover actions will target. */
-tr.zA.gg-hover-row {
+tr.gg-hover-row {
   box-shadow: inset 3px 0 0 #398eff;
 }

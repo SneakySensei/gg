@@ -26,7 +26,7 @@ Build / package: `bun run build`, `bun run build:firefox`, `bun run zip`, `bun r
 - `utils/shortcuts.ts` – shortcut registry (ids, groups, keys, defaults) shared by all parts.
 - `entrypoints/gmail-shortcuts.content.ts` – the key handler, which runs in the page's MAIN world so synthetic key events reach Gmail with real keyCodes in both browsers.
 - `entrypoints/gmail-bridge.content.ts` – isolated-world bridge that forwards settings from `storage.sync` to the engine.
-- `utils/engine/` – the shortcut engine: `bindings.ts` (the shortcut table), `features.ts` (what each shortcut does), `page.ts` (reading Gmail by roles, labels and tooltips), `pointer.ts` (hovered row), `keys.ts` (chords and Gmail key presses), `nudges.ts` (hover hints).
+- `utils/engine/` – the shortcut engine: `bindings.ts` (the shortcut table), `features.ts` (what each shortcut does), `page.ts` (reading Gmail by roles, element types and markup, never by text or class names), `pointer.ts` (hovered row), `keys.ts` (chords and Gmail key presses), `nudges.ts` (hover hints).
 - `entrypoints/options/` – settings UI.
 
 ## Branding

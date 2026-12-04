@@ -2,8 +2,9 @@
  * Shortcut nudges: hovering a Gmail control shows "<its name>  <key>" in place
  * of Gmail's tooltip, so shortcuts are learned while using the mouse.
  *
- * Controls are recognised by the name Gmail gives them (its tooltip or
- * aria-label, e.g. "Archive", "Reply all"), matched in English.
+ * Controls are recognised by markup that doesn't change with Gmail's language
+ * (toolbar `act` codes, compose `command` names, `gh` hooks, link targets). The
+ * name shown is Gmail's own tooltip text, so it appears in the user's language.
  */
 import { isEnabled, type ShortcutId, type ShortcutSettings } from '@/utils/shortcuts';
 import { TOAST_ID } from './ui';
@@ -13,49 +14,36 @@ const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 /** GG's key when that shortcut is on, otherwise Gmail's own key (or nothing). */
 type Keys = string | { gg: ShortcutId; key: string; gmail?: string };
 
-/** Gmail control name (lower-case, exact) → shortcut. */
-const BY_NAME: Record<string, Keys> = {
-  archive: 'E',
-  delete: { gg: 'DELETE_KEY', key: 'Del', gmail: '#' },
-  'mark as read': 'Shift + I',
-  'mark as unread': { gg: 'TOGGLE_UNREAD', key: 'U', gmail: 'Shift + U' },
-  snooze: 'B',
-  'report spam': '!',
-  'move to': 'V',
-  'move to inbox': { gg: 'MOVE_INBOX', key: 'V' },
-  labels: 'L',
-  'add to tasks': 'Shift + T',
-  more: '.',
-  'more email options': '.',
-  reply: 'R',
-  'reply all': 'A',
-  forward: 'F',
-  compose: 'C',
-  'search mail': '/',
-  older: { gg: 'ARROW_RIGHT', key: '→', gmail: 'J' },
-  newer: { gg: 'ARROW_LEFT', key: '←', gmail: 'K' },
-  'back to inbox': { gg: 'ESCAPE_SMART', key: 'Esc', gmail: 'U' },
-  'back to search results': { gg: 'ESCAPE_SMART', key: 'Esc', gmail: 'U' },
-  starred: 'S',
-  'not starred': 'S',
-  select: 'X',
-  unsubscribe: { gg: 'UNSUBSCRIBE', key: `${MOD} + U` },
-  send: `${MOD} + Enter`,
-  'schedule send': { gg: 'SCHEDULE_SEND', key: `${MOD} + Shift + L` },
-  'attach files': { gg: 'ATTACH_FILE', key: `${MOD} + Shift + A` },
-  'discard draft': `${MOD} + Shift + D`,
-  'add cc recipients': `${MOD} + Shift + C`,
-  'add bcc recipients': `${MOD} + Shift + B`,
+/** Gmail toolbar buttons by their `act` code. */
+const BY_ACT: Record<string, Keys> = {
+  '7': 'E', // Archive
+  '9': '!', // Report spam
+  '10': { gg: 'DELETE_KEY', key: 'Del', gmail: '#' }, // Delete
+  '1': 'Shift + I', // Mark as read
+  '2': { gg: 'TOGGLE_UNREAD', key: 'U', gmail: 'Shift + U' }, // Mark as unread
+  '290': 'B', // Snooze
+  '95': 'Shift + T', // Add to Tasks
+  '8': { gg: 'MOVE_INBOX', key: 'V' }, // Move to Inbox
+  '19': { gg: 'ESCAPE_SMART', key: 'Esc', gmail: 'U' }, // Back to list
 };
 
-/** Left-hand navigation links → Gmail's "go to" shortcuts. */
+/** Other controls, matched by a selector on the element itself. */
+const BY_SELECTOR: [selector: string, keys: Keys][] = [
+  ['[gh="cm"]', 'C'], // Compose
+  ['form[role="search"] input[name="q"]', '/'], // Search mail
+  ['[data-compose-id] [command="Files"]', { gg: 'ATTACH_FILE', key: `${MOD} + Shift + A` }],
+  ['[data-compose-id] [role="button"][data-tooltip-delay]:not([aria-haspopup])', `${MOD} + Enter`], // Send
+  ['[data-compose-id] [role="button"][data-tooltip-delay][aria-haspopup="true"]', { gg: 'SCHEDULE_SEND', key: `${MOD} + Shift + L` }],
+];
+
+/** Left-hand navigation links (by target) → Gmail's "go to" shortcuts. */
 const NAV: Record<string, string> = {
-  inbox: 'G + I',
-  starred: 'G + S',
-  snoozed: 'G + B',
-  sent: 'G + T',
-  drafts: 'G + D',
-  'all mail': 'G + A',
+  '#inbox': 'G + I',
+  '#starred': 'G + S',
+  '#snoozed': 'G + B',
+  '#sent': 'G + T',
+  '#drafts': 'G + D',
+  '#all': 'G + A',
 };
 
 const LINK_HINT = 'Select text, then paste a URL to link it';
@@ -75,13 +63,14 @@ html.gg-nudging [role="tooltip"]:not(.gg-nudge){display:none!important}
   background:rgba(57,142,255,.18);color:#9cc5ff;border:1px solid rgba(57,142,255,.35)}
 .gg-nudge .gg-plus{opacity:.55}`;
 
+/** Gmail's own name for a control (its tooltip or aria-label), for display only. */
 function nameOf(el: Element): string {
   const d = (el as HTMLElement).dataset ?? {};
   // Labels we've temporarily moved into data-gg-* count too (see stash()).
   const label =
     el.getAttribute('data-tooltip') || d.ggTooltip || el.getAttribute('aria-label') || el.getAttribute('title') || d.ggTitle || '';
-  // Gmail sometimes appends its own key, e.g. "Archive (e)".
-  return label.replace(/\s*\([^)]{1,12}\)\s*$/, '').trim();
+  // Strip a trailing key hint Gmail adds, e.g. "Archive (e)" or "Send ‪(Ctrl-Enter)‬".
+  return label.replace(/\s*[\u202a-\u202e]*\([^)]{1,24}\)[\u202a-\u202e]*\s*$/, '').trim();
 }
 
 function keysFor(k: Keys): string | null {
@@ -89,24 +78,30 @@ function keysFor(k: Keys): string | null {
   return isEnabled(getSettings(), k.gg) ? k.key : (k.gmail ?? null);
 }
 
+function keysOf(el: Element): Keys | 'link' | null {
+  const act = el.getAttribute('act');
+  if (act && el.getAttribute('role') === 'button') return BY_ACT[act] ?? null;
+  if (el.matches('[data-compose-id] [command="+link"]')) return 'link';
+  if (el.tagName === 'A' && el.closest('[role="navigation"]')) {
+    const hash = (el.getAttribute('href') ?? '').replace(/^[^#]*/, '');
+    return NAV[hash] ?? null;
+  }
+  for (const [selector, keys] of BY_SELECTOR) if (el.matches(selector)) return keys;
+  return null;
+}
+
 /** Find the hovered control we have a nudge for. */
 function resolve(start: Element): { el: HTMLElement; name: string; keys: string | null; link?: boolean } | null {
   for (let el: Element | null = start; el && el !== document.body; el = el.parentElement) {
     if (el.id === TOAST_ID) return null;
+    const entry = keysOf(el);
+    if (!entry) continue;
     const name = nameOf(el);
-    if (!name) continue;
-    const lower = name.toLowerCase();
-    if (lower === 'insert link') {
+    if (entry === 'link') {
       return isEnabled(getSettings(), 'PASTE_AS_LINK') ? { el: el as HTMLElement, name, keys: null, link: true } : null;
     }
-    if (el.closest('[role="navigation"]') && el.tagName === 'A') {
-      const nav = Object.entries(NAV).find(([n]) => lower.startsWith(n));
-      return nav ? { el: el as HTMLElement, name: nav[0].replace(/\b\w/g, (c) => c.toUpperCase()), keys: nav[1] } : null;
-    }
-    const entry = BY_NAME[lower];
-    if (!entry) return null; // the nearest labelled element isn't one we know
     const keys = keysFor(entry);
-    return keys ? { el: el as HTMLElement, name, keys } : null;
+    return keys && name ? { el: el as HTMLElement, name, keys } : null;
   }
   return null;
 }

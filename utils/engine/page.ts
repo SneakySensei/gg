@@ -1,7 +1,10 @@
 /**
- * Reading Gmail's page. Prefers what Gmail shows users (ARIA roles, labels,
- * tooltips, visible text) over generated class names, so it survives Gmail
- * restyles. Labels are matched in English.
+ * Reading Gmail's page. Works in every Gmail display language and survives
+ * restyles: elements are found by ARIA roles, element types and stable markup
+ * (attributes such as `act`, `command`, `gh`, `name`, `href`, `data-*`), never by
+ * visible text, aria-label or tooltip values (translated) or Gmail's generated
+ * class names (change without notice). Where nothing stable exists, features
+ * press Gmail's own keyboard shortcut instead.
  */
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -69,8 +72,15 @@ export function inInboxLikeView(): boolean {
 // ---------------------------------------------------------------------------
 // The email list
 
+/** Email rows: rows of the list grid that have a selection checkbox. */
+export const ROW_SELECTOR = 'table[role="grid"] tr[role="row"]';
+
+export function isEmailRow(el: Element | null | undefined): el is HTMLTableRowElement {
+  return !!el?.matches(ROW_SELECTOR) && !!el.querySelector('[role="checkbox"]');
+}
+
 export function rows(): HTMLTableRowElement[] {
-  return shown(main()?.querySelectorAll<HTMLTableRowElement>('tr.zA') ?? []);
+  return shown(main()?.querySelectorAll<HTMLTableRowElement>(ROW_SELECTOR) ?? []).filter(isEmailRow);
 }
 
 export function checkboxOf(row: Element | null | undefined): HTMLElement | null {
@@ -85,40 +95,38 @@ export function selectedRows(): HTMLTableRowElement[] {
   return rows().filter(isChecked);
 }
 
+/** Unread rows show their sender (the element carrying `email`) in bold. */
 export function isUnread(row: Element | null | undefined): boolean {
-  return !!row && row.classList.contains('zE');
+  const sender = row?.querySelector('[email]');
+  return !!sender && Number(getComputedStyle(sender).fontWeight) >= 600;
 }
 
-/** Gmail's keyboard cursor row (moved by j / k). */
+/** Gmail's keyboard cursor row (moved by j / k): the grid's roving tabindex. */
 export function cursorRow(): HTMLTableRowElement | null {
-  return rows().find((r) => r.classList.contains('btb')) ?? null;
-}
-
-/** A hover-toolbar button on a row, e.g. rowButton(row, 'Archive'). */
-export function rowButton(row: Element, label: string): HTMLElement | null {
-  return row.querySelector<HTMLElement>(`[data-tooltip="${label}"], [aria-label="${label}"]`);
-}
-
-export function rowStar(row: Element): HTMLElement | null {
-  return row.querySelector<HTMLElement>('[role="button"][aria-label="Starred"], [role="button"][aria-label="Not starred"]');
+  return rows().find((r) => r.getAttribute('tabindex') === '0') ?? null;
 }
 
 // ---------------------------------------------------------------------------
-// Finding controls by what they say
+// Finding controls by markup
 
-const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** First visible element matching `selector` inside `scope`. */
+export function visible<T extends HTMLElement = HTMLElement>(selector: string, scope: ParentNode = document): T | null {
+  return (Array.from(scope.querySelectorAll<T>(selector)).find(isShown) as T | undefined) ?? null;
+}
 
-/** Visible clickable element whose label or text equals one of `names`. */
-export function findControl(names: string[], scope: ParentNode = document): HTMLElement | null {
-  const want = names.map(norm);
-  const candidates = scope.querySelectorAll<HTMLElement>('[role="button"], button, [role="menuitem"], [role="link"], a, span[role="link"]');
-  for (const el of Array.from(candidates)) {
-    if (!isShown(el)) continue;
-    const label = norm(el.getAttribute('aria-label') || el.getAttribute('data-tooltip'));
-    const text = norm(el.textContent);
-    if (want.includes(label) || want.includes(text)) return el;
-  }
-  return null;
+/**
+ * Gmail's toolbar buttons carry an `act` code that doesn't depend on language:
+ * 1 mark read, 2 mark unread, 7 archive, 8 move to Inbox, 9 report spam,
+ * 10 delete, 19 back to list, 95 add to Tasks, 290 snooze.
+ */
+export function toolbarButton(act: number): HTMLElement | null {
+  return visible(`[role="button"][act="${act}"]`);
+}
+
+/** The open menu (Gmail renders menus as role="menu" popups). */
+export function openMenu(): HTMLElement | null {
+  const menus = Array.from(document.querySelectorAll<HTMLElement>('[role="menu"]')).filter(isShown);
+  return menus[menus.length - 1] ?? null;
 }
 
 /** A realistic click: Gmail's custom buttons listen for mousedown/mouseup. */
@@ -147,9 +155,10 @@ export interface MessageInfo {
 
 /** Expanded messages in the open conversation, oldest first. */
 export function openMessages(): MessageInfo[] {
-  const subject = main()?.querySelector('h2')?.textContent?.trim() ?? '';
+  const subject = main()?.querySelector('h2[data-thread-perm-id]')?.textContent?.trim() ?? '';
   return shown(main()?.querySelectorAll<HTMLElement>('[data-message-id]') ?? []).flatMap((msg) => {
-    const body = msg.querySelector<HTMLElement>('.a3s');
+    // The body sits in Gmail's logged (jslog) wrapper: div[jslog][id] > div[id].
+    const body = msg.querySelector<HTMLElement>('div[jslog][id] > div[id]');
     if (!isShown(body)) return [];
     const person = (el: Element) => {
       const name = el.getAttribute('name') || el.textContent?.trim() || '';
@@ -172,19 +181,20 @@ export function openMessages(): MessageInfo[] {
   });
 }
 
+const COMPOSE = '[data-compose-id]';
+const COMPOSE_BODY = '[contenteditable="true"][g_editable="true"]';
+
 /** The message body editor of the visible compose / reply window. */
 export function composeBody(): HTMLElement | null {
-  const bodies = shown(
-    document.querySelectorAll<HTMLElement>('[contenteditable="true"][aria-label="Message Body"], [contenteditable="true"][role="textbox"][g_editable]'),
-  );
+  const bodies = shown(document.querySelectorAll<HTMLElement>(COMPOSE_BODY));
   return bodies[bodies.length - 1] ?? null;
 }
 
-/** The compose window containing the focused element, or the last one opened. */
+/** The compose window (new message or inline reply) holding `from`, or the last one opened. */
 export function activeCompose(from: Element | null): HTMLElement | null {
-  const own = from?.closest<HTMLElement>('[role="dialog"], [role="region"]');
-  if (own?.querySelector('[aria-label="Message Body"]')) return own;
-  return composeBody()?.closest<HTMLElement>('[role="dialog"], [role="region"]') ?? null;
+  const own = from?.closest<HTMLElement>(COMPOSE);
+  if (own?.querySelector(COMPOSE_BODY)) return own;
+  return composeBody()?.closest<HTMLElement>(COMPOSE) ?? null;
 }
 
 export function accountEmail(): string | null {

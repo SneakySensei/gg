@@ -12,7 +12,7 @@ choices, screenshots of your Gmail) and **[Automated]** when a script does it.
 ## 0. Original code check  **[Done]**
 
 The shortcut engine in `utils/engine/` is an original implementation that finds Gmail's
-controls by their visible labels and roles and uses only Gmail's own documented
+controls by their roles and markup (never by language-specific text) and uses only Gmail's own documented
 keyboard shortcuts. Shortcut *ideas* (which key does what) are not protected.
 Keep new features original in the same way.
 
