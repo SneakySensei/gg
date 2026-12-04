@@ -1,0 +1,86 @@
+name: Release to stores
+
+# Publishes to the Chrome Web Store and Firefox Add-ons only when the version in
+# package.json changes: if tag v<version> already exists, nothing is published.
+on:
+  push:
+    branches: [main]
+    paths: ['package.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version and check for an existing tag
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "Tag v$VERSION already exists; skipping release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.version.outputs.release == 'true'
+
+      - name: Install and build zips
+        if: steps.version.outputs.release == 'true'
+        run: |
+          bun install --frozen-lockfile
+          bun run release:check
+
+      # Write .env.submit from secrets so the private key's \n escapes are
+      # expanded by dotenv, exactly as in local runs.
+      - name: Write .env.submit
+        if: steps.version.outputs.release == 'true'
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+          FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+        run: |
+          KEY="${CHROME_SERVICE_ACCOUNT_PRIVATE_KEY#\"}"; KEY="${KEY%\"}"
+          {
+            echo "CHROME_EXTENSION_ID=\"$CHROME_EXTENSION_ID\""
+            echo "CHROME_PUBLISHER_ID=\"$CHROME_PUBLISHER_ID\""
+            echo "CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL=\"$CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL\""
+            echo "CHROME_SERVICE_ACCOUNT_PRIVATE_KEY=\"$KEY\""
+            echo "FIREFOX_EXTENSION_ID=\"$FIREFOX_EXTENSION_ID\""
+            echo "FIREFOX_JWT_ISSUER=\"$FIREFOX_JWT_ISSUER\""
+            echo "FIREFOX_JWT_SECRET=\"$FIREFOX_JWT_SECRET\""
+          } > .env.submit
+
+      - name: Submit to both stores
+        if: steps.version.outputs.release == 'true'
+        run: bun run submit
+
+      - name: Tag and create GitHub Release
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" .output/*.zip \
+            --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+
+      - name: Remove .env.submit
+        if: always()
+        run: rm -f .env.submit
