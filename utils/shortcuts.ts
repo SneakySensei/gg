@@ -1,6 +1,6 @@
 /**
  * Shortcut registry shared by the options page and the Gmail content scripts.
- * Modelled after CMDK's shortcut settings (ids, groups, keys, defaults).
+ * Defines each shortcut's id, group, keys and default state.
  */
 
 export const SETTINGS_KEY = 'ggShortcutSettings';
@@ -70,7 +70,7 @@ export const SHORTCUT_IDS = [
 export type ShortcutId = (typeof SHORTCUT_IDS)[number];
 export type ShortcutSettings = Partial<Record<ShortcutId, boolean>>;
 
-/** Shortcuts that change behaviour more aggressively start disabled (same as CMDK). */
+/** Shortcuts that change behaviour more aggressively start disabled. */
 const OFF_BY_DEFAULT: ShortcutId[] = ['STAR_AND_ARCHIVE', 'ARCHIVE_MARKS_READ', 'ARCHIVE_AFTER_RSVP', 'SELECT_ON_HOVER'];
 
 export const DEFAULT_SETTINGS: Record<ShortcutId, boolean> = Object.fromEntries(

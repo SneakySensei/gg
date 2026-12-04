@@ -2,7 +2,7 @@
 
 <img src="branding/logo-512.png" alt="GG logo" width="96" />
 
-GG is a browser extension (Chromium + Firefox, built with [WXT](https://wxt.dev)) that adds better keyboard shortcuts to Gmail, modelled on CMDK's shortcut set. Every shortcut can be turned on or off from the options page (click the toolbar icon).
+GG is a browser extension (Chromium + Firefox, built with [WXT](https://wxt.dev)) that adds better keyboard shortcuts to Gmail. Every shortcut can be turned on or off from the options page (click the toolbar icon).
 
 > Requires Gmail's own **Keyboard shortcuts on** (Gmail Settings → General). Most shortcuts work by triggering Gmail's native ones.
 

@@ -1,18 +1,20 @@
 name: Release to stores
 
-# Publishes to the Chrome Web Store and Firefox Add-ons only when the version in
-# package.json changes: if tag v<version> already exists, nothing is published.
+# Publishes to the Chrome Web Store and Firefox Add-ons when a v* tag is pushed,
+# building exactly the tagged commit. Release with:
+#   bun pm version patch   (bumps package.json, commits, tags v<version>)
+#   git push --follow-tags
 on:
   push:
-    branches: [main]
-    paths: ['package.json']
-  workflow_dispatch:
+    tags: ['v*']
 
 permissions:
   contents: write
 
+# One group per tag: runs for different tags never cancel each other (a shared
+# group would let GitHub drop a pending run, possibly the newest one).
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -20,26 +22,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
-      - name: Read version and check for an existing tag
-        id: version
+      - name: Check the tag matches package.json
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
-            echo "Tag v$VERSION already exists; skipping release."
-            echo "release=false" >> "$GITHUB_OUTPUT"
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
+            exit 1
+          fi
+
+      # If several version tags are pushed together, every tag gets a run, but
+      # only the highest version publishes; the older ones stop here.
+      - name: Skip unless this is the newest version tag
+        id: latest
+        run: |
+          NEWEST=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' | sort -V | tail -n 1)
+          if [ "$NEWEST" = "$GITHUB_REF_NAME" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$NEWEST is newer than $GITHUB_REF_NAME; skipping, $NEWEST will be published instead."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: oven-sh/setup-bun@v2
-        if: steps.version.outputs.release == 'true'
+        if: steps.latest.outputs.publish == 'true'
 
       - name: Install and build zips
-        if: steps.version.outputs.release == 'true'
+        if: steps.latest.outputs.publish == 'true'
         run: |
           bun install --frozen-lockfile
           bun run release:check
@@ -47,7 +56,7 @@ jobs:
       # Write .env.submit from secrets so the private key's \n escapes are
       # expanded by dotenv, exactly as in local runs.
       - name: Write .env.submit
-        if: steps.version.outputs.release == 'true'
+        if: steps.latest.outputs.publish == 'true'
         env:
           CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
           CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
@@ -69,17 +78,29 @@ jobs:
           } > .env.submit
 
       - name: Submit to both stores
-        if: steps.version.outputs.release == 'true'
+        if: steps.latest.outputs.publish == 'true'
         run: bun run submit
 
-      - name: Tag and create GitHub Release
-        if: steps.version.outputs.release == 'true'
+      - name: Create GitHub Release
+        if: steps.latest.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
+        # Notes come from this version's CHANGELOG.md section, falling back to
+        # GitHub's generated commit list if the section is missing.
         run: |
-          gh release create "v$VERSION" .output/*.zip \
-            --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="$VERSION" '
+            /^## \[/ { p = index($0, "## [" v "]") == 1; next }
+            /^\[[^]]+\]: / { p = 0 }
+            p
+          ' CHANGELOG.md > notes.md
+          if grep -q '[^[:space:]]' notes.md; then
+            gh release create "$GITHUB_REF_NAME" .output/*.zip \
+              --title "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" .output/*.zip \
+              --title "$GITHUB_REF_NAME" --generate-notes
+          fi
 
       - name: Remove .env.submit
         if: always()
