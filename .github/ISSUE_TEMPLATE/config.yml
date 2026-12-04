@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Privacy policy
+    url: https://gg.snehil.dev/privacy.html
+    about: What GG stores and why (in short, nothing leaves your browser).

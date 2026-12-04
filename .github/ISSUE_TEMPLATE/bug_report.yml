@@ -1,0 +1,90 @@
+name: Bug report
+description: Something in GG isn't working as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check the [open issues](https://github.com/SneakySensei/gg/issues) first in case it's already known.
+
+        **Before filing:** most shortcuts need Gmail's own keyboard shortcuts turned on (Gmail Settings → General → Keyboard shortcuts on). Please check that first.
+
+        Please don't include email contents, addresses or other personal details in screenshots.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, and what went wrong?
+      placeholder: When I press E on an open email, nothing happens.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+      placeholder: The email should be archived.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Gmail's inbox
+        2. Open any email
+        3. Press E
+    validations:
+      required: false
+
+  - type: input
+    id: gg-version
+    attributes:
+      label: GG version
+      description: Shown on your browser's extensions page (chrome://extensions or about:addons).
+      placeholder: 1.0.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Chrome
+        - Edge
+        - Brave
+        - Another Chromium browser
+        - Firefox
+    validations:
+      required: true
+
+  - type: input
+    id: browser-version
+    attributes:
+      label: Browser version
+      placeholder: Chrome 142, Firefox 145
+    validations:
+      required: false
+
+  - type: dropdown
+    id: gmail-shortcuts
+    attributes:
+      label: Are Gmail's keyboard shortcuts on?
+      description: Gmail Settings → General → Keyboard shortcuts.
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, console errors, other extensions you use, Gmail language or layout settings.
+    validations:
+      required: false

@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest a new shortcut, setting or improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please check the [open issues](https://github.com/SneakySensei/gg/issues) first; if someone already suggested it, a 👍 on that issue helps more than a new one.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe what you're trying to do in Gmail and what gets in the way today.
+      placeholder: I often move emails to the same label and it takes several clicks.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: How should GG help?
+      description: The shortcut, setting or behaviour you have in mind. Suggested keys are welcome.
+      placeholder: A shortcut that moves the open email to my most-used label.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you've tried instead?
+      description: Workarounds, Gmail's own features, or how another tool does it.
+    validations:
+      required: false
